@@ -3,7 +3,7 @@ import { create } from "zustand";
 export type Route = "dashboard" | "traffic" | "parking" | "fleet";
 
 export function routeFromHash(): Route {
-  const h = window.location.hash.replace(/^#/, "");
+  const h = window.location.hash.replace(/^#\/?/, "");
   if (h === "traffic" || h === "parking" || h === "fleet") return h;
   return "dashboard";
 }

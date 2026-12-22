@@ -91,7 +91,7 @@ export function App() {
 }
 
 function hashRoute() {
-  const h = window.location.hash.replace(/^#/, "");
+  const h = window.location.hash.replace(/^#\/?/, "");
   return h === "traffic" || h === "parking" || h === "fleet" ? h : "dashboard";
 }
 
