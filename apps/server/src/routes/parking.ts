@@ -1,0 +1,177 @@
+import { Router } from "express";
+import type { DataSource } from "typeorm";
+import { ParkingLocationEntity, ReservationEntity, SensorEntity } from "../entities";
+import { authRequired } from "../lib/auth";
+import { parkingPrice } from "@urbanflow/shared";
+
+export function parkingRouter(ds: DataSource): Router {
+  const router = Router();
+  const locations = ds.getRepository(ParkingLocationEntity);
+  const sensors = ds.getRepository(SensorEntity);
+  const reservations = ds.getRepository(ReservationEntity);
+
+  router.use(authRequired);
+
+  // ── Estacionamentos ─────────────────────────────────────────────────────
+  router.get("/locations", async (req, res) => {
+    const list = await locations.find({ where: { organizationId: req.auth!.organizationId }, order: { name: "ASC" } });
+    res.json(list);
+  });
+
+  router.post("/locations", async (req, res) => {
+    const { name, totalSpots, pricePerHour, lat, lng } = req.body ?? {};
+    if (typeof name !== "string" || !name.trim() || typeof totalSpots !== "number" || totalSpots <= 0 || typeof pricePerHour !== "number" || pricePerHour <= 0) {
+      res.status(400).json({ error: "invalid_input", message: "name, totalSpots > 0 e pricePerHour (centavos) > 0 são obrigatórios." });
+      return;
+    }
+    const created = await locations.save(
+      locations.create({
+        organizationId: req.auth!.organizationId,
+        name: name.trim(),
+        totalSpots: Math.round(totalSpots),
+        pricePerHour: Math.round(pricePerHour),
+        lat: typeof lat === "string" ? lat : null,
+        lng: typeof lng === "string" ? lng : null,
+        availableSpots: 0,
+      })
+    );
+    res.status(201).json(created);
+  });
+
+  /** Cria vagas com sensores LoRaWAN simulados. */
+  router.post("/locations/:id/sensors", async (req, res) => {
+    const loc = await locations.findOneBy({ id: req.params.id, organizationId: req.auth!.organizationId });
+    if (!loc) {
+      res.status(404).json({ error: "not_found", message: "Estacionamento não encontrado." });
+      return;
+    }
+    const count = Math.min(Number(req.body?.count ?? loc.totalSpots), loc.totalSpots);
+    const start = await sensors.count({ where: { parkingLocationId: loc.id } });
+    const created = [];
+    for (let i = start; i < start + count; i += 1) {
+      created.push(
+        await sensors.save(
+          sensors.create({
+            parkingLocationId: loc.id,
+            spotNumber: `V${String(i + 1).padStart(3, "0")}`,
+            sensorId: `lora-${loc.id.slice(4, 8)}-${i + 1}`,
+          })
+        )
+      );
+    }
+    loc.availableSpots = await sensors.count({ where: { parkingLocationId: loc.id, status: "empty" } });
+    await locations.save(loc);
+    res.status(201).json({ created: created.length, availableSpots: loc.availableSpots });
+  });
+
+  router.get("/locations/:id/sensors", async (req, res) => {
+    res.json(await sensors.find({ where: { parkingLocationId: req.params.id }, order: { spotNumber: "ASC" } }));
+  });
+
+  /** Heartbeat do sensor via gateway (MQTT/LoRaWAN na Fase 2). */
+  router.post("/ingest", async (req, res) => {
+    const { sensorId, status } = req.body ?? {};
+    if (!["empty", "occupied"].includes(status)) {
+      res.status(400).json({ error: "invalid_status", message: "status: empty | occupied." });
+      return;
+    }
+    const sensor = typeof sensorId === "string" ? await sensors.findOneBy({ sensorId }) : null;
+    if (!sensor) {
+      res.status(404).json({ error: "sensor_not_found", message: "Sensor não encontrado." });
+      return;
+    }
+    sensor.status = status;
+    sensor.lastUpdate = new Date();
+    await sensors.save(sensor);
+    const loc = await locations.findOneByOrFail({ id: sensor.parkingLocationId });
+    const free = await sensors.count({ where: { parkingLocationId: loc.id, status: "empty" } });
+    loc.availableSpots = free;
+    await locations.save(loc);
+    res.json({ ok: true, spot: sensor.spotNumber, status, availableSpots: free });
+  });
+
+  // ── Reservas ────────────────────────────────────────────────────────────
+  router.post("/reservations", async (req, res) => {
+    const { parkingLocationId, spotNumber, startTime, endTime } = req.body ?? {};
+    const loc = typeof parkingLocationId === "string" ? await locations.findOneBy({ id: parkingLocationId, organizationId: req.auth!.organizationId }) : null;
+    if (!loc || typeof spotNumber !== "string" || !startTime || !endTime) {
+      res.status(400).json({ error: "invalid_input", message: "parkingLocationId, spotNumber, startTime e endTime são obrigatórios." });
+      return;
+    }
+    const start = new Date(startTime);
+    const end = new Date(endTime);
+    if (isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start) {
+      res.status(400).json({ error: "invalid_time", message: "endTime precisa ser depois de startTime." });
+      return;
+    }
+    const sensor = await sensors.findOneBy({ parkingLocationId: loc.id, spotNumber });
+    if (!sensor) {
+      res.status(404).json({ error: "spot_not_found", message: "Vaga não existe neste estacionamento." });
+      return;
+    }
+    // conflito: vaga já reservada no intervalo
+    const conflict = await reservations
+      .createQueryBuilder("r")
+      .where("r.parkingLocationId = :loc", { loc: loc.id })
+      .andWhere("r.spotNumber = :spot", { spot: spotNumber })
+      .andWhere("r.status = :status", { status: "active" })
+      .andWhere("r.startTime < :end AND r.endTime > :start", { end, start })
+      .getOne();
+    if (conflict) {
+      res.status(409).json({ error: "spot_conflict", message: `Vaga ${spotNumber} já reservada nesse intervalo.` });
+      return;
+    }
+    const minutes = Math.round((end.getTime() - start.getTime()) / 60000);
+    const total = parkingPrice(loc.pricePerHour, minutes);
+    // pagamento simulado: recusa se descrição contém "fail"
+    const paymentStatus = typeof req.body?.card === "string" && req.body.card.includes("fail") ? "failed" : "paid";
+    const created = await reservations.save(
+      reservations.create({
+        userId: req.auth!.userId,
+        parkingLocationId: loc.id,
+        spotNumber,
+        startTime: start,
+        endTime: end,
+        totalPrice: total,
+        paymentStatus,
+      })
+    );
+    if (paymentStatus === "paid") {
+      sensor.status = "reserved";
+      sensor.lastUpdate = new Date();
+      await sensors.save(sensor);
+      loc.availableSpots = Math.max(await sensors.count({ where: { parkingLocationId: loc.id, status: "empty" } }), 0);
+      await locations.save(loc);
+    }
+    res.status(201).json({ ...created, minutes, paymentStatus });
+  });
+
+  router.get("/reservations", async (req, res) => {
+    res.json(await reservations.find({ where: { userId: req.auth!.userId }, order: { createdAt: "DESC" } }));
+  });
+
+  router.post("/reservations/:id/cancel", async (req, res) => {
+    const r = await reservations.findOneBy({ id: req.params.id, userId: req.auth!.userId });
+    if (!r) {
+      res.status(404).json({ error: "not_found", message: "Reserva não encontrada." });
+      return;
+    }
+    if (r.status !== "active") {
+      res.status(409).json({ error: "invalid_status", message: `Reserva está ${r.status}.` });
+      return;
+    }
+    r.status = "cancelled";
+    await reservations.save(r);
+    const sensor = await sensors.findOneBy({ parkingLocationId: r.parkingLocationId, spotNumber: r.spotNumber });
+    if (sensor && sensor.status === "reserved") {
+      sensor.status = "empty";
+      await sensors.save(sensor);
+      const loc = await locations.findOneByOrFail({ id: r.parkingLocationId });
+      loc.availableSpots = await sensors.count({ where: { parkingLocationId: loc.id, status: "empty" } });
+      await locations.save(loc);
+    }
+    res.json({ ok: true });
+  });
+
+  return router;
+}

@@ -1,0 +1,10 @@
+@tailwind base;
+@tailwind utilities;
+
+body {
+  @apply bg-slate-100 text-slate-900;
+}
+
+.maplibregl-ctrl-attrib {
+  display: none;
+}

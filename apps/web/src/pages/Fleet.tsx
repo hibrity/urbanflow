@@ -1,0 +1,197 @@
+import { useEffect, useState } from "react";
+import type { RouteWithStops, TrackedVehicle, Vehicle } from "../apiTypes";
+import { api } from "../api";
+import { useUi } from "../store";
+
+const BRL = (cents: number) => `R$ ${(cents / 100).toFixed(2)}`;
+
+export function FleetPage() {
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [routes, setRoutes] = useState<RouteWithStops[]>([]);
+  const [tracked, setTracked] = useState<TrackedVehicle[]>([]);
+  const [efficiency, setEfficiency] = useState<Array<{ vehicle: { licensePlate: string; driverName: string }; routes: number; distanceMeters: number; fuelLiters: number; fuelCost: number }>>([]);
+  const setToast = useUi((s) => s.setToast);
+
+  const [plate, setPlate] = useState("");
+  const [driver, setDriver] = useState("");
+  const [routeVehicle, setRouteVehicle] = useState("");
+  const [stopsText, setStopsText] = useState("Av. Paulista 1000\nRua Augusta 500\nAv. Rebouças 2000");
+
+  async function refresh() {
+    const [vs, rs, ps, eff] = await Promise.all([api.listVehicles(), api.listRoutes(), api.listPositions(), api.listEfficiency()]);
+    setVehicles(vs);
+    setRoutes(rs);
+    setTracked(ps);
+    setEfficiency(eff);
+    if (!routeVehicle && vs[0]) setRouteVehicle(vs[0].id);
+  }
+
+  useEffect(() => {
+    refresh().catch((e) => setToast(e instanceof Error ? e.message : "Erro"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function addVehicle(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      await api.createVehicle({ licensePlate: plate, driverName: driver });
+      setToast("Veículo cadastrado.");
+      setPlate("");
+      setDriver("");
+      await refresh();
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : "Erro ao cadastrar veículo");
+    }
+  }
+
+  async function optimize(e: React.FormEvent) {
+    e.preventDefault();
+    if (!routeVehicle) return;
+    const stops = stopsText
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((address, i) => ({
+        id: `stop-${i}`,
+        address,
+        lat: -23.5613 + (Math.random() - 0.5) * 0.05,
+        lng: -46.6565 + (Math.random() - 0.5) * 0.05,
+      }));
+    if (stops.length < 2) {
+      setToast("Informe pelo menos 2 endereços (um por linha).");
+      return;
+    }
+    try {
+      const r = await api.optimizeRoute({
+        vehicleId: routeVehicle,
+        routeName: `Rota ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`,
+        depot: { lat: -23.5613, lng: -46.6565 },
+        stops,
+      });
+      setToast(`Rota otimizada: ${(r.totalDistance / 1000).toFixed(1)} km, ${r.totalDuration} min, combustível ${BRL(r.fuelCost)}.`);
+      await refresh();
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : "Erro ao otimizar rota");
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold">FleetOptimize — Frota</h1>
+
+      <section className="rounded-xl bg-white p-4 shadow">
+        <h2 className="mb-3 font-semibold">Veículos</h2>
+        <form onSubmit={addVehicle} className="mb-4 flex flex-wrap gap-2">
+          <input value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="Placa (ABC1D23)" required className="w-40 rounded border border-slate-300 px-3 py-2 text-sm" />
+          <input value={driver} onChange={(e) => setDriver(e.target.value)} placeholder="Motorista" className="flex-1 rounded border border-slate-300 px-3 py-2 text-sm" />
+          <button className="rounded bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-700">Adicionar</button>
+        </form>
+        <div className="flex flex-wrap gap-2">
+          {vehicles.map((v) => (
+            <span key={v.id} className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
+              <span className="font-mono font-semibold">{v.licensePlate}</span> · {v.driverName || "—"} · {v.status}
+            </span>
+          ))}
+          {vehicles.length === 0 && <p className="text-sm text-slate-500">Nenhum veículo.</p>}
+        </div>
+      </section>
+
+      <section className="rounded-xl bg-white p-4 shadow">
+        <h2 className="mb-3 font-semibold">Otimizar rota (VRP)</h2>
+        <form onSubmit={optimize} className="flex flex-wrap items-end gap-2">
+          <label className="text-sm font-medium">
+            Veículo
+            <select value={routeVehicle} onChange={(e) => setRouteVehicle(e.target.value)} className="mt-1 block rounded border border-slate-300 px-2 py-1.5">
+              {vehicles.map((v) => (
+                <option key={v.id} value={v.id}>{v.licensePlate}</option>
+              ))}
+            </select>
+          </label>
+          <label className="flex-1 text-sm font-medium">
+            Paradas (uma por linha; coordenadas simuladas)
+            <textarea value={stopsText} onChange={(e) => setStopsText(e.target.value)} rows={3} className="mt-1 block w-full rounded border border-slate-300 px-2 py-1.5" />
+          </label>
+          <button className="rounded bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-700">Otimizar</button>
+        </form>
+      </section>
+
+      <section className="rounded-xl bg-white p-4 shadow">
+        <h2 className="mb-3 font-semibold">Rotas</h2>
+        <div className="space-y-3">
+          {routes.map((r) => (
+            <div key={r.id} className="rounded-lg border border-slate-200 p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold">{r.routeName}</span>
+                <span className={`rounded px-2 py-0.5 text-xs ${r.status === "completed" ? "bg-emerald-100 text-emerald-800" : r.status === "active" ? "bg-sky-100 text-sky-800" : "bg-slate-100"}`}>{r.status}</span>
+                <span className="text-sm text-slate-500">
+                  {(r.totalDistance / 1000).toFixed(1)} km · {r.totalDuration} min · combustível {BRL(r.fuelCost)}
+                </span>
+              </div>
+              <ol className="mt-2 list-decimal pl-5 text-sm text-slate-600">
+                {r.stops.map((s) => (
+                  <li key={s.id}>
+                    {s.address} {s.status !== "pending" && <span className="text-xs text-emerald-700">({s.status})</span>}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ))}
+          {routes.length === 0 && <p className="text-sm text-slate-500">Nenhuma rota. Otimize uma acima.</p>}
+        </div>
+      </section>
+
+      <section className="rounded-xl bg-white p-4 shadow">
+        <h2 className="mb-3 font-semibold">Tracking GPS</h2>
+        <div className="space-y-2">
+          {tracked.map((t) => (
+            <div key={t.vehicle.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 px-3 py-2 text-sm">
+              <span className="font-mono font-semibold">{t.vehicle.licensePlate}</span>
+              <span>{t.vehicle.driverName || "—"}</span>
+              {t.last ? (
+                <span className="text-slate-500">
+                  {Number(t.last.lat).toFixed(5)}, {Number(t.last.lng).toFixed(5)} · {Number(t.last.speed).toFixed(0)} km/h
+                </span>
+              ) : (
+                <span className="text-slate-400">sem posição</span>
+              )}
+            </div>
+          ))}
+          {tracked.length === 0 && <p className="text-sm text-slate-500">Nenhum veículo com posição.</p>}
+        </div>
+      </section>
+
+      <section className="rounded-xl bg-white p-4 shadow">
+        <h2 className="mb-3 font-semibold">Eficiência por veículo</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-slate-500">
+                <th className="pb-2">Placa</th>
+                <th className="pb-2">Motorista</th>
+                <th className="pb-2">Rotas</th>
+                <th className="pb-2">Distância</th>
+                <th className="pb-2">Combustível</th>
+                <th className="pb-2">Custo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {efficiency.map((e) => (
+                <tr key={e.vehicle.licensePlate} className="border-t border-slate-100">
+                  <td className="py-2 font-mono">{e.vehicle.licensePlate}</td>
+                  <td className="py-2">{e.vehicle.driverName || "—"}</td>
+                  <td className="py-2">{e.routes}</td>
+                  <td className="py-2">{(e.distanceMeters / 1000).toFixed(1)} km</td>
+                  <td className="py-2">{e.fuelLiters.toFixed(2)} L</td>
+                  <td className="py-2">{BRL(e.fuelCost)}</td>
+                </tr>
+              ))}
+              {efficiency.length === 0 && (
+                <tr><td colSpan={6} className="py-4 text-center text-slate-500">Sem dados.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
