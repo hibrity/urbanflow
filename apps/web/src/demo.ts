@@ -11,6 +11,7 @@ import type {
   Vehicle,
 } from "./apiTypes";
 import { congestionScore, haversineMeters, newId, optimizeRoute } from "@urbanflow/shared";
+import { estimateNav } from "./nav";
 
 const DB_KEY = "urbanflow-demo-db";
 const TOKEN_KEY = "urbanflow-demo-token";
@@ -206,6 +207,9 @@ export function makeDemoApi(): UrbanFlowApi {
       return load().reservations;
     },
 
+    async personalRoute(v) {
+      return estimateNav(v.origin, v.destination, v.mode);
+    },
     async routingRoute() {
       fail(503, "valhalla_unavailable", "Rotas reais requerem backend com VALHALLA_URL — indisponível no modo demo.");
     },

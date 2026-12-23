@@ -54,6 +54,25 @@ const realApi: UrbanFlowApi = {
   listReservations: () => get("/api/parking/reservations"),
 
   listVehicles: () => get("/api/fleet/vehicles"),
+  personalRoute: async (v) => {
+    try {
+      const r = await send<RoutingRouteResult>("POST", "/api/routing/route", { origin: v.origin, destination: v.destination, costing: NAV_MODES[v.mode].costing });
+      return {
+        distance_m: r.distance_m,
+        duration_s: r.duration_s,
+        geometryPoints: r.geometry.points,
+        instructions: r.instructions.map((i) => i.instruction || i.streetNames.join(", ") || "siga adiante"),
+        source: "valhalla",
+        estimated: r.traffic.estimated,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      if (/valhalla/i.test(msg)) {
+        return estimateNav(v.origin, v.destination, v.mode);
+      }
+      throw err;
+    }
+  },
   routingRoute: (v) => send("POST", "/api/routing/route", v),
   routingMapMatching: (v) => send("POST", "/api/routing/map-matching", v),
   createVehicle: (v) => send("POST", "/api/fleet/vehicles", v),
@@ -65,6 +84,9 @@ const realApi: UrbanFlowApi = {
 
   dashboard: () => get("/api/dashboard"),
 };
+
+import type { RoutingRouteResult } from "./apiTypes";
+import { estimateNav, NAV_MODES } from "./nav";
 
 const demo = import.meta.env.VITE_DEMO === "1";
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ParkingLocation, Reservation, Sensor } from "../apiTypes";
 import { api, storedToken } from "../api";
+import { NAV_MODES, type NavMode, type PersonalRoute } from "../nav";
 import { MapView, type MapMarker } from "../components/Map";
 import { useUi } from "../store";
 
@@ -25,6 +26,44 @@ export function ParkingPage() {
   const [start, setStart] = useState(localInput(new Date().toISOString()));
   const [end, setEnd] = useState(localInput(new Date(Date.now() + 3600000).toISOString()));
   const [nearby, setNearby] = useState<Array<ParkingLocation & { distanceMeters: number }>>([]);
+  const [navOrigin, setNavOrigin] = useState("-23.5613, -46.6565");
+  const [navMode, setNavMode] = useState<NavMode>("auto");
+  const [navResult, setNavResult] = useState<PersonalRoute | null>(null);
+
+  async function traceNavigation() {
+    const sel = locations.find((l) => l.id === selected);
+    if (!sel || sel.lat === null || sel.lng === null) {
+      setToast("Selecione um estacionamento como destino.");
+      return;
+    }
+    const [lat, lng] = navOrigin.split(",").map((x) => Number(x.trim()));
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      setToast("Origem inválida — use 'lat, lng' ou 📍.");
+      return;
+    }
+    try {
+      const r = await api.personalRoute({ origin: { lat, lng }, destination: { lat: Number(sel.lat), lng: Number(sel.lng) }, mode: navMode });
+      setNavResult(r);
+      setToast(r.source === "valhalla" ? "Rota real (Valhalla)." : "Estimativa local (linha reta) — Valhalla indisponível.");
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : "Erro ao traçar rota");
+    }
+  }
+
+  function useMyLocation() {
+    if (!navigator.geolocation) {
+      setToast("Geolocalização indisponível neste navegador.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setNavOrigin(`${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`);
+        setToast("Localização capturada.");
+      },
+      () => setToast("Permissão de localização negada."),
+      { timeout: 5000 }
+    );
+  }
 
   async function findNearby(lat: number, lng: number) {
     const list = await api.nearbyParkings(lat, lng);
@@ -254,9 +293,47 @@ export function ParkingPage() {
       </section>
 
       <section className="rounded-xl bg-white p-4 shadow">
+        <h2 className="mb-1 font-semibold">Navegação pessoal</h2>
+        <p className="mb-3 text-xs text-slate-500">Do seu ponto atual até o estacionamento selecionado — com backend Valhalla é rota por ruas; sem, é estimativa de linha reta.</p>
+        <div className="flex flex-wrap items-end gap-3 text-sm">
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-slate-500">Origem (lat, lng)</span>
+            <input value={navOrigin} onChange={(e) => setNavOrigin(e.target.value)} className="w-40 rounded border border-slate-300 px-2 py-1.5" />
+          </label>
+          <button onClick={useMyLocation} className="rounded bg-sky-100 px-3 py-2 text-xs font-semibold text-sky-800 hover:bg-sky-200">📍 Minha localização</button>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-slate-500">Modo</span>
+            <select value={navMode} onChange={(e) => setNavMode(e.target.value as NavMode)} className="rounded border border-slate-300 px-2 py-1.5">
+              {Object.entries(NAV_MODES).map(([k, m]) => (
+                <option key={k} value={k}>{m.label}</option>
+              ))}
+            </select>
+          </label>
+          <button onClick={() => void traceNavigation()} className="rounded bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700">Traçar rota</button>
+        </div>
+        {navResult && (
+          <div className="mt-4 space-y-2 text-sm">
+            <div className="flex flex-wrap gap-4">
+              <span><b>{(navResult.distance_m / 1000).toFixed(1)} km</b></span>
+              <span>{Math.round(navResult.duration_s / 60)} min</span>
+              <span className={navResult.source === "valhalla" ? "text-emerald-700" : "text-amber-700"}>
+                {navResult.source === "valhalla" ? "Rota real (Valhalla)" : "Estimativa (linha reta)"}
+              </span>
+            </div>
+            <ul className="space-y-1 text-xs text-slate-600">
+              {navResult.instructions.slice(0, 6).map((i, k) => (
+                <li key={k}>• {i}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-xl bg-white p-4 shadow">
         <h2 className="mb-3 font-semibold">Mapa dos estacionamentos</h2>
         <MapView
           markers={locations.filter((l) => l.lat && l.lng).map((l): MapMarker => ({ lat: Number(l.lat), lng: Number(l.lng), color: "#10b981", label: `${l.name} — ${l.availableSpots}/${l.totalSpots} vagas` }))}
+          trail={navResult?.geometryPoints}
         />
       </section>
 

@@ -123,6 +123,15 @@ export interface RoutingRouteResult {
   traffic: { mode: string; realtime: boolean; estimated: boolean };
 }
 
+export interface PersonalRoute {
+  distance_m: number;
+  duration_s: number;
+  geometryPoints: Array<{ lat: number; lng: number }>;
+  instructions: string[];
+  source: "valhalla" | "estimate";
+  estimated: boolean;
+}
+
 export interface UrbanFlowApi {
   login(email: string, password: string): Promise<{ token: string; user: { name: string; email: string }; organization: Organization }>;
   logout(): void;
@@ -141,6 +150,7 @@ export interface UrbanFlowApi {
   listReservations(): Promise<Reservation[]>;
 
   listVehicles(): Promise<Vehicle[]>;
+  personalRoute(v: { origin: { lat: number; lng: number }; destination: { lat: number; lng: number }; mode: "auto" | "pedestrian" | "bicycle" }): Promise<PersonalRoute>;
   routingRoute(v: { origin: { lat: number; lng: number }; destination: { lat: number; lng: number }; waypoints?: Array<{ lat: number; lng: number }>; costing?: string; vehicleCategory?: string; perTrafficLightPenaltyS?: number }): Promise<RoutingRouteResult>;
   routingMapMatching(v: { shape: Array<{ lat: number; lng: number }>; costing?: string; vehicleId?: string }): Promise<RoutingRouteResult & { confidence: number | null }>;
   createVehicle(v: { licensePlate: string; vehicleType?: string; driverName?: string }): Promise<Vehicle>;
