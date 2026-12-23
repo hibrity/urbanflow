@@ -104,6 +104,25 @@ export interface DashboardData {
   };
 }
 
+export interface TrafficLight {
+  lat: number;
+  lng: number;
+  source: string;
+  realtime: boolean;
+}
+
+export interface RoutingRouteResult {
+  distance_m: number;
+  duration_s: number;
+  has_toll: boolean;
+  toll_cost: { value: number | null; currency: string; status: "ok" | "price_unavailable"; source: string | null; priceUpdatedAt: string | null };
+  traffic_lights: TrafficLight[];
+  geometry: { polyline: string; points: Array<{ lat: number; lng: number }> };
+  instructions: Array<{ instruction: string; streetNames: string[]; lengthKm: number; timeS: number }>;
+  data_sources: string[];
+  traffic: { mode: string; realtime: boolean; estimated: boolean };
+}
+
 export interface UrbanFlowApi {
   login(email: string, password: string): Promise<{ token: string; user: { name: string; email: string }; organization: Organization }>;
   logout(): void;
@@ -122,6 +141,8 @@ export interface UrbanFlowApi {
   listReservations(): Promise<Reservation[]>;
 
   listVehicles(): Promise<Vehicle[]>;
+  routingRoute(v: { origin: { lat: number; lng: number }; destination: { lat: number; lng: number }; waypoints?: Array<{ lat: number; lng: number }>; costing?: string; vehicleCategory?: string; perTrafficLightPenaltyS?: number }): Promise<RoutingRouteResult>;
+  routingMapMatching(v: { shape: Array<{ lat: number; lng: number }>; costing?: string; vehicleId?: string }): Promise<RoutingRouteResult & { confidence: number | null }>;
   createVehicle(v: { licensePlate: string; vehicleType?: string; driverName?: string }): Promise<Vehicle>;
   ingestPosition(v: { vehicleId: string; lat: number; lng: number; speed?: number }): Promise<{ ok: boolean }>;
   optimizeRoute(r: { vehicleId: string; routeName: string; depot: { lat: number; lng: number }; stops: Array<{ id: string; lat: number; lng: number; address: string }>; congestionFactor?: number }): Promise<RouteWithStops>;

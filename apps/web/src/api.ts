@@ -54,6 +54,8 @@ const realApi: UrbanFlowApi = {
   listReservations: () => get("/api/parking/reservations"),
 
   listVehicles: () => get("/api/fleet/vehicles"),
+  routingRoute: (v) => send("POST", "/api/routing/route", v),
+  routingMapMatching: (v) => send("POST", "/api/routing/map-matching", v),
   createVehicle: (v) => send("POST", "/api/fleet/vehicles", v),
   ingestPosition: (v) => send("POST", "/api/fleet/positions", v),
   optimizeRoute: (r) => send("POST", "/api/fleet/routes/optimize", r),

@@ -206,6 +206,12 @@ export function makeDemoApi(): UrbanFlowApi {
       return load().reservations;
     },
 
+    async routingRoute() {
+      fail(503, "valhalla_unavailable", "Rotas reais requerem backend com VALHALLA_URL — indisponível no modo demo.");
+    },
+    async routingMapMatching() {
+      fail(503, "valhalla_unavailable", "Map matching requer backend com VALHALLA_URL — indisponível no modo demo.");
+    },
     async listVehicles() {
       return load().vehicles;
     },

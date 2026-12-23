@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { RouteWithStops, TrackedVehicle, Vehicle } from "../apiTypes";
+import type { RouteWithStops, RoutingRouteResult, TrackedVehicle, Vehicle } from "../apiTypes";
 import { api } from "../api";
 import { MapView, type MapMarker } from "../components/Map";
 import { useUi } from "../store";
@@ -16,6 +16,12 @@ export function FleetPage() {
   const [plate, setPlate] = useState("");
   const [driver, setDriver] = useState("");
   const [routeVehicle, setRouteVehicle] = useState("");
+  const [vhOrigin, setVhOrigin] = useState("-23.5613, -46.6565");
+  const [vhDest, setVhDest] = useState("-23.5960, -46.6870");
+  const [vhCosting, setVhCosting] = useState("auto");
+  const [vhPenalty, setVhPenalty] = useState("30");
+  const [vhResult, setVhResult] = useState<RoutingRouteResult | null>(null);
+  const [vhError, setVhError] = useState<string | null>(null);
   const [stopsText, setStopsText] = useState("Av. Paulista 1000\nRua Augusta 500\nAv. Rebouças 2000");
 
   async function refresh() {
@@ -73,6 +79,32 @@ export function FleetPage() {
       await refresh();
     } catch (err) {
       setToast(err instanceof Error ? err.message : "Erro ao otimizar rota");
+    }
+  }
+
+  async function calcValhalla() {
+    setVhError(null);
+    setVhResult(null);
+    const parse = (t: string) => {
+      const [lat, lng] = t.split(",").map((x) => Number(x.trim()));
+      return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+    };
+    const origin = parse(vhOrigin);
+    const destination = parse(vhDest);
+    if (!origin || !destination) {
+      setVhError("Informe origem e destino como 'lat, lng'.");
+      return;
+    }
+    try {
+      const r = await api.routingRoute({
+        origin,
+        destination,
+        costing: vhCosting,
+        perTrafficLightPenaltyS: Number(vhPenalty) || 0,
+      });
+      setVhResult(r);
+    } catch (err) {
+      setVhError(err instanceof Error ? err.message : "Erro no roteamento.");
     }
   }
 
