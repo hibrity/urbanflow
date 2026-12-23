@@ -10,7 +10,7 @@ import type {
   UrbanFlowApi,
   Vehicle,
 } from "./apiTypes";
-import { congestionScore, newId, optimizeRoute } from "@urbanflow/shared";
+import { congestionScore, haversineMeters, newId, optimizeRoute } from "@urbanflow/shared";
 
 const DB_KEY = "urbanflow-demo-db";
 const TOKEN_KEY = "urbanflow-demo-token";
@@ -152,6 +152,12 @@ export function makeDemoApi(): UrbanFlowApi {
 
     async listParkings() {
       return load().parkings;
+    },
+    async nearbyParkings(lat, lng) {
+      return load()
+        .parkings.filter((p) => p.lat !== null && p.lng !== null)
+        .map((p) => ({ ...p, distanceMeters: Math.round(haversineMeters({ lat, lng }, { lat: Number(p.lat), lng: Number(p.lng) })) }))
+        .sort((a, b) => a.distanceMeters - b.distanceMeters);
     },
     async listSensors(parkingId) {
       return load().sensors.filter((s) => s.sensorId.startsWith(parkingId));

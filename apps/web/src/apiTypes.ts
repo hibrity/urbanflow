@@ -114,6 +114,7 @@ export interface UrbanFlowApi {
   listEvents(query?: { severity?: string }): Promise<TrafficEvent[]>;
 
   listParkings(): Promise<ParkingLocation[]>;
+  nearbyParkings(lat: number, lng: number): Promise<Array<ParkingLocation & { distanceMeters: number }>>;
   listSensors(parkingId: string): Promise<Sensor[]>;
   ingestSensor(sensorId: string, status: "empty" | "occupied"): Promise<{ ok: boolean; spot: string; status: string; availableSpots: number }>;
   createReservation(r: { parkingLocationId: string; spotNumber: string; startTime: string; endTime: string }): Promise<Reservation>;

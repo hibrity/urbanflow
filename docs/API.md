@@ -33,6 +33,7 @@ Erros: `{"error": "<código>", "message": "<detalhe>"}` com status 400 (entrada 
 | Rota | Descrição |
 |---|---|
 | `GET /locations` | Locais com `availableSpots` atualizado |
+| `GET /nearby?lat=&lng=` | Locais ordenados pela distância real (haversine) do ponto informado — para o fluxo "achar vaga" |
 | `POST /locations` | `{ name, totalSpots, lat?, lng?, pricePerHourCents }` |
 | `GET /locations/:id/sensors` | Vagas do local (`empty`/`occupied`/`reserved`) |
 | `POST /locations/:id/sensors` | Cadastra sensor `{ spotNumber, sensorId }` |

@@ -24,6 +24,36 @@ export function ParkingPage() {
   const [spot, setSpot] = useState("");
   const [start, setStart] = useState(localInput(new Date().toISOString()));
   const [end, setEnd] = useState(localInput(new Date(Date.now() + 3600000).toISOString()));
+  const [nearby, setNearby] = useState<Array<ParkingLocation & { distanceMeters: number }>>([]);
+
+  async function findNearby(lat: number, lng: number) {
+    const list = await api.nearbyParkings(lat, lng);
+    setNearby(list);
+    setSelected(list[0]?.id ?? selected);
+    setToast(`${list.length} estacionamento(s) encontrados — mais perto: ${(list[0]?.distanceMeters ?? 0) / 1000 < 1 ? `${list[0]?.distanceMeters} m` : `${(list[0]?.distanceMeters / 1000).toFixed(1)} km`}.`);
+  }
+
+  async function quickReserve(n: ParkingLocation) {
+    try {
+      const sensorsList = await api.listSensors(n.id);
+      const free = sensorsList.find((s) => s.status === "empty");
+      if (!free) {
+        setToast("Sem vaga livre nesse momento.");
+        return;
+      }
+      const now = new Date();
+      const r = await api.createReservation({
+        parkingLocationId: n.id,
+        spotNumber: free.spotNumber,
+        startTime: now.toISOString(),
+        endTime: new Date(now.getTime() + 3600000).toISOString(),
+      });
+      setToast(`✅ Vaga ${r.spotNumber} em ${n.name} — R$ ${(r.totalPrice / 100).toFixed(2)} (pagamento aprovado).`);
+      await refresh();
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : "Erro ao reservar");
+    }
+  }
   const setToast = useUi((s) => s.setToast);
 
   async function refresh() {
@@ -144,6 +174,53 @@ export function ParkingPage() {
           </form>
         </section>
       )}
+
+      <section className="rounded-xl bg-white p-4 shadow">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <h2 className="font-semibold">Encontrar vaga livre</h2>
+          <button
+            onClick={() => {
+              if (!navigator.geolocation) {
+                setToast("Geolocalização não disponível — usando centro de SP.");
+                void findNearby(-23.5613, -46.6565);
+                return;
+              }
+              navigator.geolocation.getCurrentPosition(
+                (pos) => void findNearby(pos.coords.latitude, pos.coords.longitude),
+                () => {
+                  setToast("Não foi possível obter sua localização — usando centro de SP.");
+                  void findNearby(-23.5613, -46.6565);
+                },
+                { timeout: 5000 }
+              );
+            }}
+            className="ml-auto rounded bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700"
+          >
+            📍 Buscar perto de mim
+          </button>
+        </div>
+        <p className="mb-3 text-xs text-slate-500">Ordena os estacionamentos pela distância real (haversine) e reserva a primeira vaga livre em 1 clique.</p>
+        <div className="space-y-2">
+          {nearby.map((n) => (
+            <div key={n.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 px-3 py-2 text-sm">
+              <span className="font-semibold">{n.name}</span>
+              <span className="text-slate-500">{(n.distanceMeters / 1000).toFixed(1)} km</span>
+              <span className={n.availableSpots > 0 ? "text-emerald-700" : "text-red-600"}>
+                {n.availableSpots}/{n.totalSpots} livres
+              </span>
+              <span className="text-slate-500">R$ {(n.pricePerHour / 100).toFixed(2)}/h</span>
+              <button
+                disabled={n.availableSpots === 0}
+                onClick={() => void quickReserve(n)}
+                className="ml-auto rounded bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-40"
+              >
+                Reservar 1h agora
+              </button>
+            </div>
+          ))}
+          {nearby.length === 0 && <p className="text-sm text-slate-500">Clique em “Buscar perto de mim” para localizar vagas.</p>}
+        </div>
+      </section>
 
       <section className="rounded-xl bg-white p-4 shadow">
         <h2 className="mb-3 font-semibold">Mapa dos estacionamentos</h2>

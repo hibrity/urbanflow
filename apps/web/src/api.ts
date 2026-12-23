@@ -46,6 +46,7 @@ const realApi: UrbanFlowApi = {
   listEvents: (query) => get(`/api/traffic/events${query?.severity ? `?severity=${query.severity}` : ""}`),
 
   listParkings: () => get("/api/parking/locations"),
+  nearbyParkings: (lat, lng) => get(`/api/parking/nearby?lat=${lat}&lng=${lng}`),
   listSensors: (id) => get(`/api/parking/locations/${id}/sensors`),
   ingestSensor: (sensorId, status) => send("POST", "/api/parking/ingest", { sensorId, status }),
   createReservation: (r) => send("POST", "/api/parking/reservations", r),
