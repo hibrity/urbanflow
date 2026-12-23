@@ -19,6 +19,7 @@ export function DashboardPage() {
   const [parkings, setParkings] = useState<ParkingLocation[]>([]);
   const [tracked, setTracked] = useState<TrackedVehicle[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const setRoute = useUi((st) => st.setRoute);
 
   useEffect(() => {
     Promise.all([api.dashboard(), api.listCameras(), api.listParkings(), api.listPositions()])
@@ -33,8 +34,6 @@ export function DashboardPage() {
 
   if (error) return <p className="rounded bg-red-50 px-4 py-3 text-red-700">{error}</p>;
   if (!data) return <p className="text-slate-500">Carregando…</p>;
-
-  const setRoute = useUi((st) => st.setRoute);
 
   return (
     <div className="space-y-6">
