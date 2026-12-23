@@ -8,17 +8,25 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { DashboardData } from "../apiTypes";
+import type { Camera, DashboardData, ParkingLocation, TrackedVehicle } from "../apiTypes";
 import { api } from "../api";
+import { MapView, type MapMarker } from "../components/Map";
 
 export function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
+  const [cameras, setCameras] = useState<Camera[]>([]);
+  const [parkings, setParkings] = useState<ParkingLocation[]>([]);
+  const [tracked, setTracked] = useState<TrackedVehicle[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api
-      .dashboard()
-      .then(setData)
+    Promise.all([api.dashboard(), api.listCameras(), api.listParkings(), api.listPositions()])
+      .then(([d, cams, prks, pos]) => {
+        setData(d);
+        setCameras(cams);
+        setParkings(prks);
+        setTracked(pos);
+      })
       .catch((e) => setError(e instanceof Error ? e.message : "Erro ao carregar"));
   }, []);
 
@@ -28,6 +36,23 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">Visão geral</h1>
+      <section className="rounded-xl bg-white p-4 shadow">
+        <div className="mb-3 flex flex-wrap gap-4 text-xs text-slate-600">
+          <h2 className="font-semibold text-sm">Mapa operacional</h2>
+          <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-sky-500" />Câmeras</span>
+          <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-500" />Estacionamentos</span>
+          <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-violet-500" />Veículos</span>
+        </div>
+        <MapView
+          height={360}
+          markers={[
+            ...cameras.filter((c) => c.lat && c.lng).map((c): MapMarker => ({ lat: Number(c.lat), lng: Number(c.lng), color: "#0ea5e9", label: `Câmera: ${c.name}` })),
+            ...parkings.filter((p) => p.lat && p.lng).map((p): MapMarker => ({ lat: Number(p.lat), lng: Number(p.lng), color: "#10b981", label: `${p.name} — ${p.availableSpots}/${p.totalSpots} vagas` })),
+            ...tracked.filter((t) => t.last).map((t): MapMarker => ({ lat: Number(t.last!.lat), lng: Number(t.last!.lng), color: "#7c3aed", label: `Veículo ${t.vehicle.licensePlate}` })),
+          ]}
+        />
+      </section>
+
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Kpi label="Câmeras ativas" value={`${data.traffic.cameras.active}/${data.traffic.cameras.total}`} accent="bg-sky-50 text-sky-700" />
         <Kpi label="Eventos 24h" value={String(data.traffic.events24h)} accent="bg-amber-50 text-amber-700" />

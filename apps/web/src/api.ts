@@ -47,12 +47,14 @@ const realApi: UrbanFlowApi = {
 
   listParkings: () => get("/api/parking/locations"),
   listSensors: (id) => get(`/api/parking/locations/${id}/sensors`),
+  ingestSensor: (sensorId, status) => send("POST", "/api/parking/ingest", { sensorId, status }),
   createReservation: (r) => send("POST", "/api/parking/reservations", r),
   cancelReservation: (id) => send("POST", `/api/parking/reservations/${id}/cancel`),
   listReservations: () => get("/api/parking/reservations"),
 
   listVehicles: () => get("/api/fleet/vehicles"),
   createVehicle: (v) => send("POST", "/api/fleet/vehicles", v),
+  ingestPosition: (v) => send("POST", "/api/fleet/positions", v),
   optimizeRoute: (r) => send("POST", "/api/fleet/routes/optimize", r),
   listRoutes: () => get("/api/fleet/routes"),
   listPositions: () => get("/api/fleet/positions"),

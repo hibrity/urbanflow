@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ParkingLocation, Reservation, Sensor } from "../apiTypes";
 import { api } from "../api";
+import { MapView, type MapMarker } from "../components/Map";
 import { useUi } from "../store";
 
 const sensorStyle: Record<string, string> = {
@@ -95,18 +96,31 @@ export function ParkingPage() {
 
       {selected && (
         <section className="rounded-xl bg-white p-4 shadow">
-          <h2 className="mb-3 font-semibold">Vagas (sensores IoT)</h2>
+          <h2 className="mb-3 font-semibold">Vagas (sensores IoT) — clique na vaga para simular entrada/saída de carro</h2>
           <div className="flex flex-wrap gap-2">
-            {sensors.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => setSpot(s.spotNumber)}
-                title={`Sensor ${s.sensorId}`}
-                className={`rounded border px-3 py-2 text-xs font-mono ${sensorStyle[s.status] ?? "border-slate-200"}`}
-              >
-                {s.spotNumber}
-              </button>
-            ))}
+            {sensors.map((s) => {
+              const toggle = async () => {
+                if (s.status === "reserved") return;
+                const next = s.status === "empty" ? "occupied" : "empty";
+                try {
+                  const r = await api.ingestSensor(s.sensorId, next);
+                  setToast(`Sensor ${s.sensorId}: vaga ${r.spot} → ${r.status} (${r.availableSpots} livres).`);
+                  await refresh();
+                } catch (err) {
+                  setToast(err instanceof Error ? err.message : "Erro no sensor");
+                }
+              };
+              return (
+                <button
+                  key={s.id}
+                  onClick={toggle}
+                  title={`Sensor ${s.sensorId}`}
+                  className={`rounded border px-3 py-2 text-xs font-mono ${sensorStyle[s.status] ?? "border-slate-200"}`}
+                >
+                  {s.spotNumber}
+                </button>
+              );
+            })}
             {sensors.length === 0 && <p className="text-sm text-slate-500">Nenhum sensor.</p>}
           </div>
           <form onSubmit={reserve} className="mt-4 flex flex-wrap items-end gap-2">
@@ -126,6 +140,13 @@ export function ParkingPage() {
           </form>
         </section>
       )}
+
+      <section className="rounded-xl bg-white p-4 shadow">
+        <h2 className="mb-3 font-semibold">Mapa dos estacionamentos</h2>
+        <MapView
+          markers={locations.filter((l) => l.lat && l.lng).map((l): MapMarker => ({ lat: Number(l.lat), lng: Number(l.lng), color: "#10b981", label: `${l.name} — ${l.availableSpots}/${l.totalSpots} vagas` }))}
+        />
+      </section>
 
       <section className="rounded-xl bg-white p-4 shadow">
         <h2 className="mb-3 font-semibold">Reservas</h2>

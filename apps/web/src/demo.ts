@@ -24,6 +24,7 @@ interface DemoDb {
   vehicles: Vehicle[];
   routes: RouteWithStops[];
   positions: Record<string, { lat: number; lng: number; speed: number }>;
+  trails: Record<string, Array<{ lat: number; lng: number }>>;
 }
 
 function seed(): DemoDb {
@@ -73,6 +74,7 @@ function seed(): DemoDb {
     vehicles,
     routes: [],
     positions: Object.fromEntries(vehicles.map((v) => [v.id, { lat: -23.5613, lng: -46.6565, speed: 30 }])),
+    trails: {},
   };
 }
 
@@ -82,6 +84,7 @@ function load(): DemoDb {
     if (raw) {
       const db = JSON.parse(raw) as DemoDb;
       db.positions ??= {};
+      db.trails ??= {};
       return db;
     }
   } catch {
@@ -153,6 +156,19 @@ export function makeDemoApi(): UrbanFlowApi {
     async listSensors(parkingId) {
       return load().sensors.filter((s) => s.sensorId.startsWith(parkingId));
     },
+    async ingestSensor(sensorId, status) {
+      const db = load();
+      const sensor = db.sensors.find((s) => s.sensorId === sensorId);
+      if (!sensor) fail(404, "sensor_not_found", "Sensor não encontrado.");
+      sensor.status = status;
+      const parkingId = sensorId.split("-")[0];
+      const loc = db.parkings.find((p) => p.id === parkingId);
+      if (loc) {
+        loc.availableSpots = db.sensors.filter((s) => s.sensorId.startsWith(parkingId) && s.status === "empty").length;
+      }
+      save(db);
+      return { ok: true, spot: sensor.spotNumber, status, availableSpots: loc?.availableSpots ?? 0 };
+    },
     async createReservation(r) {
       const db = load();
       const start = new Date(r.startTime);
@@ -221,8 +237,20 @@ export function makeDemoApi(): UrbanFlowApi {
       const db = load();
       return db.vehicles.map((v) => {
         const pos = db.positions[v.id] ?? { lat: -23.5613, lng: -46.6565, speed: 0 };
-        return { vehicle: v, last: { lat: String(pos.lat), lng: String(pos.lng), speed: pos.speed }, trail: [{ lat: pos.lat, lng: pos.lng }] };
+        const trail = db.trails[v.id] ?? [{ lat: pos.lat, lng: pos.lng }];
+        return { vehicle: v, last: { lat: String(pos.lat), lng: String(pos.lng), speed: pos.speed }, trail };
       });
+    },
+    async ingestPosition(v) {
+      const db = load();
+      const vehicle = db.vehicles.find((x) => x.id === v.vehicleId);
+      if (!vehicle) fail(404, "not_found", "Veículo não encontrado.");
+      db.positions[v.vehicleId] = { lat: v.lat, lng: v.lng, speed: v.speed ?? 30 + Math.round(Math.random() * 20) };
+      const trail = db.trails[v.vehicleId] ?? [];
+      trail.push({ lat: v.lat, lng: v.lng });
+      db.trails[v.vehicleId] = trail.slice(-20);
+      save(db);
+      return { ok: true };
     },
     async listEfficiency() {
       const db = load();

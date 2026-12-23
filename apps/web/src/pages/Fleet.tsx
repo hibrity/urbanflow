@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { RouteWithStops, TrackedVehicle, Vehicle } from "../apiTypes";
 import { api } from "../api";
+import { MapView, type MapMarker } from "../components/Map";
 import { useUi } from "../store";
 
 const BRL = (cents: number) => `R$ ${(cents / 100).toFixed(2)}`;
@@ -141,8 +142,28 @@ export function FleetPage() {
       </section>
 
       <section className="rounded-xl bg-white p-4 shadow">
-        <h2 className="mb-3 font-semibold">Tracking GPS</h2>
-        <div className="space-y-2">
+        <div className="mb-3 flex items-center gap-3">
+          <h2 className="font-semibold">Tracking GPS</h2>
+          <button
+            onClick={async () => {
+              for (const t of tracked) {
+                const base = t.last ? { lat: Number(t.last.lat), lng: Number(t.last.lng) } : { lat: -23.5613, lng: -46.6565 };
+                await api.ingestPosition({ vehicleId: t.vehicle.id, lat: base.lat + (Math.random() - 0.5) * 0.01, lng: base.lng + (Math.random() - 0.5) * 0.01 });
+              }
+              setToast("Posições GPS atualizadas.");
+              await refresh();
+            }}
+            className="ml-auto rounded bg-violet-100 px-3 py-1.5 text-xs font-semibold text-violet-800 hover:bg-violet-200"
+          >
+            Simular movimento GPS
+          </button>
+        </div>
+        <MapView
+          height={300}
+          markers={tracked.filter((t) => t.last).map((t): MapMarker => ({ lat: Number(t.last!.lat), lng: Number(t.last!.lng), color: "#7c3aed", label: `${t.vehicle.licensePlate} — ${Number(t.last!.speed).toFixed(0)} km/h` }))}
+          trail={tracked.find((t) => t.trail.length >= 2)?.trail}
+        />
+        <div className="mt-3 space-y-2">
           {tracked.map((t) => (
             <div key={t.vehicle.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 px-3 py-2 text-sm">
               <span className="font-mono font-semibold">{t.vehicle.licensePlate}</span>

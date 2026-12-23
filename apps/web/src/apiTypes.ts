@@ -115,12 +115,14 @@ export interface UrbanFlowApi {
 
   listParkings(): Promise<ParkingLocation[]>;
   listSensors(parkingId: string): Promise<Sensor[]>;
+  ingestSensor(sensorId: string, status: "empty" | "occupied"): Promise<{ ok: boolean; spot: string; status: string; availableSpots: number }>;
   createReservation(r: { parkingLocationId: string; spotNumber: string; startTime: string; endTime: string }): Promise<Reservation>;
   cancelReservation(id: string): Promise<{ ok: boolean }>;
   listReservations(): Promise<Reservation[]>;
 
   listVehicles(): Promise<Vehicle[]>;
   createVehicle(v: { licensePlate: string; vehicleType?: string; driverName?: string }): Promise<Vehicle>;
+  ingestPosition(v: { vehicleId: string; lat: number; lng: number; speed?: number }): Promise<{ ok: boolean }>;
   optimizeRoute(r: { vehicleId: string; routeName: string; depot: { lat: number; lng: number }; stops: Array<{ id: string; lat: number; lng: number; address: string }>; congestionFactor?: number }): Promise<RouteWithStops>;
   listRoutes(): Promise<RouteWithStops[]>;
   listPositions(): Promise<TrackedVehicle[]>;
