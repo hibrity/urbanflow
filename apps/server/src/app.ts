@@ -9,6 +9,7 @@ import { parkingRouter } from "./routes/parking";
 import { fleetRouter } from "./routes/fleet";
 import { dashboardRouter } from "./routes/dashboard";
 import { seed } from "./seed";
+import { startMqtt } from "./lib/mqtt";
 
 export async function createApp() {
   const ds = new DataSource(dbConfig());
@@ -27,5 +28,11 @@ export async function createApp() {
   app.use("/api/fleet", fleetRouter(ds));
   app.use("/api/dashboard", dashboardRouter(ds));
 
-  return { app, ds };
+  let mqtt: { close: () => Promise<void>; port: number } | null = null;
+  const mqttPort = process.env.URBANFLOW_MQTT_PORT ? Number(process.env.URBANFLOW_MQTT_PORT) : null;
+  if (mqttPort !== null) {
+    mqtt = await startMqtt(ds, mqttPort);
+  }
+
+  return { app, ds, mqtt };
 }

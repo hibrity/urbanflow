@@ -37,8 +37,12 @@ export function ParkingPage() {
 
   useEffect(() => {
     refresh().catch((e) => setToast(e instanceof Error ? e.message : "Erro"));
+    const timer = setInterval(() => {
+      refresh().catch(() => undefined);
+    }, 5000);
+    return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [selected]);
 
   async function reserve(e: React.FormEvent) {
     e.preventDefault();

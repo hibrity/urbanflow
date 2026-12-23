@@ -21,7 +21,7 @@ Inclui **dashboard gerencial** com KPIs dos três módulos e gráficos (Recharts
 
 ```bash
 npm install
-npm test            # 43 testes (shared 21, server e2e 18, web 4)
+npm test            # 46 testes (shared 21, server 21, web 4)
 
 # API em http://localhost:4400 (SQLite, seed automático)
 npm run dev:server
@@ -77,14 +77,45 @@ GET /api/dashboard
 
 Todas as rotas (exceto login/register) exigem `Authorization: Bearer <jwt>`.
 
+## Serviços reais de IA, IoT e roteirização
+
+### Visão computacional (`apps/vision`) — contagem de veículos de verdade
+
+Worker que conecta no **stream MJPEG das câmeras**, decodifica os frames (jpeg-js), aplica **subtração de fundo adaptativa**, rastreia blobs, cruza a linha de contagem, classifica (moto/carro/caminhão/ônibus por área) e detecta **veículo parado (provável acidente)** — tudo processado de verdade, pixel a pixel. Reporta para `POST /api/traffic/ingest`.
+
+```bash
+# Câmera IP: RTSP → MJPEG com ffmpeg, depois o worker consome o MJPEG
+ffmpeg -rtsp_transport tcp -i rtsp://camera/ -q:v 5 -f mjpeg http://localhost:8090/cam1
+URBANFLOW_API_URL=http://localhost:4400 \
+URBANFLOW_EMAIL=admin@urbanflow.local URBANFLOW_PASSWORD=urbanflow \
+VISION_CAMERAS="camId1=http://localhost:8090/cam1" npm run dev -w apps/vision
+```
+
+O pipeline é plugável: na Fase 2 o detector de subtração de fundo pode ser trocado por **YOLO/ONNX** (`onnxruntime-node`) mantendo ingest, API e UI intactos.
+
+### MQTT de verdade — sensores IoT
+
+O servidor embute um **broker MQTT (aedes)** em `URBANFLOW_MQTT_PORT` (1883 no Docker). Gateways LoRaWAN (The Things Network/ChirpStack) publicam:
+
+```bash
+mosquitto_pub -h localhost -t urbanflow/parking/heartbeat \
+  -d -m '{"sensorId":"lora-003","status":"occupied"}'
+```
+
+O servidor aplica a mesma lógica do `POST /api/parking/ingest` (vaga + recontagem do local). A UI de estacionamento recarrega as vagas a cada 5s.
+
+### Rotas por ruas reais (OSRM)
+
+Com `OSRM_URL` configurado, `POST /api/fleet/routes/optimize` usa o serviço `/trip` do **OSRM** (ordem otimizada, distância e duração da malha viária real). Sem OSRM — ou se ele cair — cai automaticamente para o haversine + 2-opt local. O `docker-compose.yml` traz um perfil `routing` pronto (veja comentário para preparar o extract do OpenStreetMap).
+
 ## Roadmap
 
 **Fase 2 (componentes pesados reais)**
 - Kafka/Flink para ingestão de stream e Redis para cache
 - InfluxDB/TimescaleDB para séries temporais
-- YOLO/ONNX para contagem real de veículos em vídeo RTSP
-- MapLibre/Mapa 3D (Cesium) com tiles OSM, OSRM/Valhalla para rotas reais
-- MQTT/The Things Network para sensores LoRaWAN reais
+- YOLO/ONNX no lugar da subtração de fundo (ingest já plugável)
+- MapLibre 3D/Cesium, tiles vetoriais próprios
+- Gateway LoRaWAN real (The Things Network) → MQTT já pronto
 
 **Fase 3 (integrações e operação)**
 - WebSocket para push em tempo real (posições, vagas, alertas)
@@ -96,7 +127,8 @@ Todas as rotas (exceto login/register) exigem `Authorization: Bearer <jwt>`.
 
 ```
 packages/shared      motor puro (sem I/O) — testado isoladamente
-apps/server          API Express + TypeORM (sqlite/postgres por env)
-apps/web             SPA React (Vite) — PDV de mobilidade: dashboard, tráfego, parking, frota
+apps/server          API Express + TypeORM (sqlite/postgres por env) + broker MQTT embutido
+apps/web             SPA React (Vite) — dashboard, tráfego, parking, frota (mapas MapLibre)
+apps/vision          worker de visão computacional (MJPEG → contagem de veículos real)
 docker/              Dockerfiles (api, web)
 ```

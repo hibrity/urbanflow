@@ -3,6 +3,7 @@ import type { DataSource } from "typeorm";
 import { PositionEntity, RouteEntity, RouteStopEntity, VehicleEntity } from "../entities";
 import { authRequired } from "../lib/auth";
 import { fuelLiters, optimizeRoute, travelMinutes, validarPlaca, type Stop } from "@urbanflow/shared";
+import { planRoute } from "../lib/routing";
 
 const DEFAULT_FUEL_PRICE_CENTS = 600; // R$ 6,00/L
 const KM_PER_LITER = 9;
@@ -76,7 +77,7 @@ export function fleetRouter(ds: DataSource): Router {
       return;
     }
     const congestion = typeof congestionFactor === "number" && congestionFactor >= 1 ? congestionFactor : 1;
-    const result = optimizeRoute({ lat: depot.lat, lng: depot.lng }, inputStops, { congestionFactor: congestion });
+    const result = await planRoute({ lat: depot.lat, lng: depot.lng }, inputStops, { congestionFactor: congestion, osrmUrl: process.env.OSRM_URL });
     const fuel = fuelLiters(result.totalDistanceMeters, KM_PER_LITER);
     const route = await routes.save(
       routes.create({

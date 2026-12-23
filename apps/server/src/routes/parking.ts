@@ -75,19 +75,11 @@ export function parkingRouter(ds: DataSource): Router {
       res.status(400).json({ error: "invalid_status", message: "status: empty | occupied." });
       return;
     }
-    const sensor = typeof sensorId === "string" ? await sensors.findOneBy({ sensorId }) : null;
-    if (!sensor) {
-      res.status(404).json({ error: "sensor_not_found", message: "Sensor não encontrado." });
-      return;
+    try {
+      res.json(await applySensorHeartbeat(ds, sensorId, status));
+    } catch (err) {
+      res.status(404).json({ error: "sensor_not_found", message: err instanceof Error ? err.message : "Sensor não encontrado." });
     }
-    sensor.status = status;
-    sensor.lastUpdate = new Date();
-    await sensors.save(sensor);
-    const loc = await locations.findOneByOrFail({ id: sensor.parkingLocationId });
-    const free = await sensors.count({ where: { parkingLocationId: loc.id, status: "empty" } });
-    loc.availableSpots = free;
-    await locations.save(loc);
-    res.json({ ok: true, spot: sensor.spotNumber, status, availableSpots: free });
   });
 
   // ── Reservas ────────────────────────────────────────────────────────────
@@ -174,4 +166,27 @@ export function parkingRouter(ds: DataSource): Router {
   });
 
   return router;
+}
+
+/** Aplica um heartbeat de sensor (HTTP ou MQTT): atualiza vaga e reconta livres. */
+export async function applySensorHeartbeat(
+  ds: DataSource,
+  sensorId: unknown,
+  status: unknown
+): Promise<{ ok: boolean; spot: string; status: string; availableSpots: number }> {
+  if (typeof sensorId !== "string" || !["empty", "occupied"].includes(status as string)) {
+    throw new Error("sensorId e status (empty|occupied) obrigatórios.");
+  }
+  const sensors = ds.getRepository(SensorEntity);
+  const locations = ds.getRepository(ParkingLocationEntity);
+  const sensor = await sensors.findOneBy({ sensorId });
+  if (!sensor) throw new Error("Sensor não encontrado.");
+  sensor.status = status as "empty" | "occupied";
+  sensor.lastUpdate = new Date();
+  await sensors.save(sensor);
+  const loc = await locations.findOneByOrFail({ id: sensor.parkingLocationId });
+  const free = await sensors.count({ where: { parkingLocationId: loc.id, status: "empty" } });
+  loc.availableSpots = free;
+  await locations.save(loc);
+  return { ok: true, spot: sensor.spotNumber, status: String(status), availableSpots: free };
 }

@@ -26,11 +26,27 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-urbanflow}
       POSTGRES_DB: ${POSTGRES_DB:-urbanflow}
       JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      URBANFLOW_MQTT_PORT: 1883
+      OSRM_URL: ${OSRM_URL:-}
     ports:
       - "4400:4400"
+      - "1883:1883"
     depends_on:
       db:
         condition: service_healthy
+
+  # Roteirização por ruas reais (opcional): baixe um extract do OSM
+  # (ex.: https://download.geofabrik.de/south-america/brazil/sao-paulo.html)
+  # e prepare com: docker run -v ./data/osrm:/data osrm/osrm-backend osrm-extract -p /opt/car.lua /data/map.osm.pbf
+  # Depois: docker compose --profile routing up
+  osrm:
+    image: osrm/osrm-backend
+    profiles: ["routing"]
+    volumes:
+      - ./data/osrm:/data
+    command: osrm-routed --algorithm mld /data/map.osrm
+    ports:
+      - "5000:5000"
 
   web:
     build:
