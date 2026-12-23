@@ -9,6 +9,7 @@ import {
   YAxis,
 } from "recharts";
 import type { Camera, DashboardData, ParkingLocation, TrackedVehicle } from "../apiTypes";
+import { useUi } from "../store";
 import { api } from "../api";
 import { MapView, type MapMarker } from "../components/Map";
 
@@ -33,9 +34,36 @@ export function DashboardPage() {
   if (error) return <p className="rounded bg-red-50 px-4 py-3 text-red-700">{error}</p>;
   if (!data) return <p className="text-slate-500">Carregando…</p>;
 
+  const setRoute = useUi((st) => st.setRoute);
+
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">Visão geral</h1>
+      <section>
+        <h2 className="mb-3 font-semibold text-sm">Módulos</h2>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {(
+            [
+              { key: "traffic", icon: "🎥", title: "TrafficVision AI", desc: "Câmeras RTSP, contagem de veículos, acidentes e congestionamento em tempo real", accent: "hover:border-sky-400", badge: "bg-sky-100 text-sky-800" },
+              { key: "parking", icon: "🅿️", title: "ParkSense", desc: "Sensores IoT, vagas livres ao vivo, busca por proximidade e reservas com pagamento", accent: "hover:border-emerald-400", badge: "bg-emerald-100 text-emerald-800" },
+              { key: "fleet", icon: "🚚", title: "FleetOptimize", desc: "Rotas Valhalla/VRP, tracking GPS, map matching e custo de combustível", accent: "hover:border-violet-400", badge: "bg-violet-100 text-violet-800" },
+            ] as const
+          ).map((m) => (
+            <button
+              key={m.key}
+              onClick={() => setRoute(m.key)}
+              className={`rounded-xl border-2 border-slate-200 bg-white p-5 text-left shadow transition hover:shadow-md ${m.accent}`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-3xl">{m.icon}</span>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${m.badge}`}>abrir →</span>
+              </div>
+              <h3 className="mt-3 font-bold">{m.title}</h3>
+              <p className="mt-1 text-sm text-slate-500">{m.desc}</p>
+            </button>
+          ))}
+        </div>
+      </section>
       <section className="rounded-xl bg-white p-4 shadow">
         <div className="mb-3 flex flex-wrap gap-4 text-xs text-slate-600">
           <h2 className="font-semibold text-sm">Mapa operacional</h2>
