@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ParkingLocation, Reservation, Sensor } from "../apiTypes";
-import { api } from "../api";
+import { api, storedToken } from "../api";
 import { MapView, type MapMarker } from "../components/Map";
 import { useUi } from "../store";
 
@@ -73,6 +73,37 @@ export function ParkingPage() {
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected]);
+
+  const DEMO = import.meta.env.VITE_DEMO === "1";
+  const prevStatus = useRef<Record<string, string>>({});
+
+  useEffect(() => {
+    if (DEMO) {
+      prevStatus.current = Object.fromEntries(sensors.map((s) => [s.id, s.status]));
+      return;
+    }
+    const token = storedToken();
+    if (!token || !selected) return;
+    const es = new EventSource(`/api/parking/stream?token=${encodeURIComponent(token)}&locationId=${encodeURIComponent(selected)}`);
+    es.addEventListener("spot", (ev) => {
+      try {
+        const e = JSON.parse((ev as MessageEvent).data) as { spotNumber: string; status: string; parkingName: string; availableSpots: number };
+        if (e.status === "empty") setToast(`🔔 Vaga ${e.spotNumber} liberada em ${e.parkingName}! (${e.availableSpots} livres)`);
+        refresh().catch(() => undefined);
+      } catch {
+        // evento inválido: ignora
+      }
+    });
+    return () => es.close();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [DEMO, selected, sensors]);
+
+  useEffect(() => {
+    if (!DEMO) return;
+    const freed = sensors.filter((s) => prevStatus.current[s.id] && prevStatus.current[s.id] !== "empty" && s.status === "empty");
+    prevStatus.current = Object.fromEntries(sensors.map((s) => [s.id, s.status]));
+    if (freed.length > 0) setToast(`🔔 Vaga ${freed[0].spotNumber} liberada! (${sensors.filter((s) => s.status === "empty").length} livres)`);
+  }, [DEMO, sensors, setToast]);
 
   async function reserve(e: React.FormEvent) {
     e.preventDefault();

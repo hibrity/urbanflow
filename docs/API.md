@@ -33,9 +33,11 @@ Erros: `{"error": "<código>", "message": "<detalhe>"}` com status 400 (entrada 
 | Rota | Descrição |
 |---|---|
 | `GET /locations` | Locais com `availableSpots` atualizado |
-| `GET /nearby?lat=&lng=` | Locais ordenados pela distância real (haversine) do ponto informado — para o fluxo "achar vaga" |
+| `GET /nearby?lat=&lng=&freeOnly=1` | Locais ordenados pela distância real (haversine) do ponto informado; `freeOnly=1` devolve só os com vaga livre — para o fluxo "achar vaga" |
 | `POST /locations` | `{ name, totalSpots, lat?, lng?, pricePerHourCents }` |
 | `GET /locations/:id/sensors` | Vagas do local (`empty`/`occupied`/`reserved`) |
+| `GET /locations/:id/availability` | Snapshot de disponibilidade: contadores + estado de cada vaga com `lastUpdate` — para apps e mapas de terceiros |
+| `GET /stream?token=JWT&locationId=` | **SSE**: eventos `spot` em tempo real a cada heartbeat (ocupou/liberou), filtrados por organização e local. Autenticação via `?token=` (EventSource não manda header) |
 | `POST /locations/:id/sensors` | Cadastra sensor `{ spotNumber, sensorId }` |
 | `POST /sensors/ingest` | Heartbeat do sensor: `{ sensorId, status: "empty"\|"occupied" }` — atualiza contagem do local |
 | `POST /reservations` | `{ parkingLocationId, spotNumber, startTime, endTime }`. Valida conflito de intervalo (409 `spot_conflict`), marca a vaga `reserved`, calcula preço (mínimo 15 min, horas cheias) e simula pagamento |

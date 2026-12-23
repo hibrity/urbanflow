@@ -102,7 +102,11 @@ mosquitto_pub -h localhost -t urbanflow/parking/heartbeat \
   -d -m '{"sensorId":"lora-003","status":"occupied"}'
 ```
 
-O servidor aplica a mesma lógica do `POST /api/parking/ingest` (vaga + recontagem do local). A UI de estacionamento recarrega as vagas a cada 5s.
+O servidor aplica a mesma lógica do `POST /api/parking/ingest` (vaga + recontagem do local) e **publica o evento no barramento de disponibilidade**, que alimenta:
+
+- `GET /api/parking/locations/:id/availability` — snapshot por vaga para apps e mapas de terceiros
+- `GET /api/parking/stream?token=JWT&locationId=` — **SSE** em tempo real (ocupou/liberou); a UI mostra 🔔 "Vaga liberada!" na hora
+- `GET /api/parking/nearby?lat=&lng=&freeOnly=1` — busca de vaga por proximidade só com locais que têm vaga livre
 
 ### Rotas por ruas reais (OSRM)
 

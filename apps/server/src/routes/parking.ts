@@ -3,6 +3,7 @@ import type { DataSource } from "typeorm";
 import { ParkingLocationEntity, ReservationEntity, SensorEntity } from "../entities";
 import { authRequired } from "../lib/auth";
 import { haversineMeters, parkingPrice } from "@urbanflow/shared";
+import { bus } from "../lib/bus";
 
 export function parkingRouter(ds: DataSource): Router {
   const router = Router();
@@ -27,7 +28,9 @@ export function parkingRouter(ds: DataSource): Router {
       return;
     }
     const list = await locations.find({ where: { organizationId: req.auth!.organizationId } });
+    const freeOnly = req.query.freeOnly === "1";
     const ranked = list
+      .filter((l) => (freeOnly ? l.availableSpots > 0 : true))
       .filter((l) => l.lat !== null && l.lng !== null)
       .map((l) => ({
         ...l,
@@ -99,6 +102,45 @@ export function parkingRouter(ds: DataSource): Router {
     } catch (err) {
       res.status(404).json({ error: "sensor_not_found", message: err instanceof Error ? err.message : "Sensor não encontrado." });
     }
+  });
+
+  /** Disponibilidade instantânea por vaga (snapshot para apps/mapas). */
+  router.get("/locations/:id/availability", async (req, res) => {
+    const loc = await locations.findOneBy({ id: req.params.id, organizationId: req.auth!.organizationId });
+    if (!loc) {
+      res.status(404).json({ error: "not_found", message: "Estacionamento não encontrado." });
+      return;
+    }
+    const spots = await sensors.find({ where: { parkingLocationId: loc.id }, order: { spotNumber: "ASC" } });
+    res.json({
+      parkingLocationId: loc.id,
+      name: loc.name,
+      totalSpots: loc.totalSpots,
+      availableSpots: loc.availableSpots,
+      updatedAt: new Date().toISOString(),
+      spots: spots.map((sp) => ({ spotNumber: sp.spotNumber, sensorId: sp.sensorId, status: sp.status, lastUpdate: sp.lastUpdate })),
+    });
+  });
+
+  /** Stream SSE de eventos de vaga (ocupou/liberou) — infra para apps e alertas. */
+  router.get("/stream", async (req, res) => {
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+    });
+    res.write(`event: ready\ndata: {"ok":true}\n\n`);
+    const locationId = typeof req.query.locationId === "string" ? req.query.locationId : null;
+    const unsubscribe = bus.subscribe((event) => {
+      if (event.organizationId !== req.auth!.organizationId) return;
+      if (locationId && event.parkingLocationId !== locationId) return;
+      res.write(`event: spot\ndata: ${JSON.stringify(event)}\n\n`);
+    });
+    const ping = setInterval(() => res.write(`: ping\n\n`), 25000);
+    req.on("close", () => {
+      clearInterval(ping);
+      unsubscribe();
+    });
   });
 
   // ── Reservas ────────────────────────────────────────────────────────────
@@ -207,5 +249,16 @@ export async function applySensorHeartbeat(
   const free = await sensors.count({ where: { parkingLocationId: loc.id, status: "empty" } });
   loc.availableSpots = free;
   await locations.save(loc);
+  bus.publish({
+    type: "spot",
+    organizationId: loc.organizationId,
+    parkingLocationId: loc.id,
+    parkingName: loc.name,
+    sensorId: sensor.sensorId,
+    spotNumber: sensor.spotNumber,
+    status: sensor.status,
+    availableSpots: free,
+    at: new Date().toISOString(),
+  });
   return { ok: true, spot: sensor.spotNumber, status: String(status), availableSpots: free };
 }
