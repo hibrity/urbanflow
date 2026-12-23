@@ -38,12 +38,12 @@ export function App() {
   return (
     <div className="min-h-screen">
       <header className="bg-slate-900 text-white">
-        <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
           <div className="flex items-center gap-2">
             <span className="text-xl font-bold tracking-tight">UrbanFlow</span>
             <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-xs text-emerald-300">mobilidade</span>
           </div>
-          <nav className="ml-6 flex gap-1">
+          <nav className="-mx-1 flex flex-wrap gap-1">
             {(
               [
                 ["dashboard", "Dashboard"],
@@ -61,7 +61,7 @@ export function App() {
               </button>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-3 text-sm">
+          <div className="ml-auto flex flex-wrap items-center gap-3 text-sm">
             <span className="hidden text-slate-300 sm:inline">{session.org} · {session.name}</span>
             <button
               onClick={() => {
