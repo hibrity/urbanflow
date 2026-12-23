@@ -40,12 +40,13 @@ export function DashboardPage() {
       <h1 className="text-2xl font-bold">Visão geral</h1>
       <section>
         <h2 className="mb-3 font-semibold text-sm">Módulos</h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {(
             [
               { key: "traffic", icon: "🎥", title: "TrafficVision AI", desc: "Câmeras RTSP, contagem de veículos, acidentes e congestionamento em tempo real", accent: "hover:border-sky-400", badge: "bg-sky-100 text-sky-800" },
               { key: "parking", icon: "🅿️", title: "ParkSense", desc: "Sensores IoT, vagas livres ao vivo, busca por proximidade e reservas com pagamento", accent: "hover:border-emerald-400", badge: "bg-emerald-100 text-emerald-800" },
               { key: "fleet", icon: "🚚", title: "FleetOptimize", desc: "Rotas Valhalla/VRP, tracking GPS, map matching e custo de combustível", accent: "hover:border-violet-400", badge: "bg-violet-100 text-violet-800" },
+              { key: "nav", icon: "🧭", title: "Navegação pessoal", desc: "Origem → qualquer destino (capital, praia…), por endereço ou GPS, a pé/carro/bike", accent: "hover:border-indigo-400", badge: "bg-indigo-100 text-indigo-800" },
             ] as const
           ).map((m) => (
             <button

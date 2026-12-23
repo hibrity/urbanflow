@@ -1,10 +1,10 @@
 import { create } from "zustand";
 
-export type Route = "dashboard" | "traffic" | "parking" | "fleet";
+export type Route = "dashboard" | "traffic" | "parking" | "fleet" | "nav";
 
 export function routeFromHash(): Route {
   const h = window.location.hash.replace(/^#\/?/, "");
-  if (h === "traffic" || h === "parking" || h === "fleet") return h;
+  if (h === "traffic" || h === "parking" || h === "fleet" || h === "nav") return h;
   return "dashboard";
 }
 

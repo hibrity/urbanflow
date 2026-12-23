@@ -54,6 +54,13 @@ const realApi: UrbanFlowApi = {
   listReservations: () => get("/api/parking/reservations"),
 
   listVehicles: () => get("/api/fleet/vehicles"),
+  geocode: async (q) => {
+    const base = (import.meta.env.VITE_NOMINATIM_URL as string | undefined) ?? "https://nominatim.openstreetmap.org";
+    const res = await fetch(`${base}/search?format=json&limit=5&accept-language=pt-BR&q=${encodeURIComponent(q)}`);
+    if (!res.ok) throw new Error(`Geocoding HTTP ${res.status}`);
+    const data = (await res.json()) as Array<{ lat: string; lon: string; display_name: string }>;
+    return data.map((r) => ({ lat: Number(r.lat), lng: Number(r.lon), label: r.display_name }));
+  },
   personalRoute: async (v) => {
     try {
       const r = await send<RoutingRouteResult>("POST", "/api/routing/route", { origin: v.origin, destination: v.destination, costing: NAV_MODES[v.mode].costing });

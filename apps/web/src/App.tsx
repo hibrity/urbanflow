@@ -3,6 +3,7 @@ import { api } from "./api";
 import { useUi } from "./store";
 import { DashboardPage } from "./pages/Dashboard";
 import { TrafficPage } from "./pages/Traffic";
+import { NavigationPage } from "./pages/Navigation";
 import { ParkingPage } from "./pages/Parking";
 import { FleetPage } from "./pages/Fleet";
 
@@ -50,6 +51,7 @@ export function App() {
                 ["traffic", "Tráfego"],
                 ["parking", "Estacionamento"],
                 ["fleet", "Frota"],
+                ["nav", "Navegação"],
               ] as const
             ).map(([key, label]) => (
               <button
@@ -80,6 +82,7 @@ export function App() {
         {route === "traffic" && <TrafficPage />}
         {route === "parking" && <ParkingPage />}
         {route === "fleet" && <FleetPage />}
+        {route === "nav" && <NavigationPage />}
       </main>
       {toast && (
         <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-slate-900 px-4 py-2 text-sm text-white shadow-lg">
@@ -92,7 +95,7 @@ export function App() {
 
 function hashRoute() {
   const h = window.location.hash.replace(/^#\/?/, "");
-  return h === "traffic" || h === "parking" || h === "fleet" ? h : "dashboard";
+  return h === "traffic" || h === "parking" || h === "fleet" || h === "nav" ? h : "dashboard";
 }
 
 function LoginScreen({ onLogin }: { onLogin: (s: Session) => void }) {

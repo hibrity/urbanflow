@@ -150,6 +150,7 @@ export interface UrbanFlowApi {
   listReservations(): Promise<Reservation[]>;
 
   listVehicles(): Promise<Vehicle[]>;
+  geocode(q: string): Promise<Array<{ lat: number; lng: number; label: string }>>;
   personalRoute(v: { origin: { lat: number; lng: number }; destination: { lat: number; lng: number }; mode: "auto" | "pedestrian" | "bicycle" }): Promise<PersonalRoute>;
   routingRoute(v: { origin: { lat: number; lng: number }; destination: { lat: number; lng: number }; waypoints?: Array<{ lat: number; lng: number }>; costing?: string; vehicleCategory?: string; perTrafficLightPenaltyS?: number }): Promise<RoutingRouteResult>;
   routingMapMatching(v: { shape: Array<{ lat: number; lng: number }>; costing?: string; vehicleId?: string }): Promise<RoutingRouteResult & { confidence: number | null }>;
