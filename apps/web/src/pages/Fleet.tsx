@@ -111,6 +111,66 @@ export function FleetPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">FleetOptimize — Frota</h1>
+      <section className="rounded-xl bg-white p-4 shadow">
+        <h2 className="mb-1 font-semibold">Rota real (Valhalla self-hosted)</h2>
+        <p className="mb-3 text-xs text-slate-500">
+          Motor de rotas real sobre os tiles OpenStreetMap/Mjolnir: distância, duração, pedágios (has_toll), semáforos (traffic_signal) e map matching. Sem VALHALLA_URL configurado, o backend responde 503 — nada é simulado.
+        </p>
+        <div className="flex flex-wrap items-end gap-3 text-sm">
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-slate-500">Origem (lat, lng)</span>
+            <input value={vhOrigin} onChange={(e) => setVhOrigin(e.target.value)} className="w-40 rounded border border-slate-300 px-2 py-1.5" />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-slate-500">Destino (lat, lng)</span>
+            <input value={vhDest} onChange={(e) => setVhDest(e.target.value)} className="w-40 rounded border border-slate-300 px-2 py-1.5" />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-slate-500">Modo</span>
+            <select value={vhCosting} onChange={(e) => setVhCosting(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5">
+              <option value="auto">auto</option>
+              <option value="truck">truck</option>
+              <option value="bus">bus</option>
+              <option value="motorcycle">motorcycle</option>
+              <option value="bicycle">bicycle</option>
+              <option value="pedestrian">pedestrian</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-slate-500">Penalidade/semáforo (s)</span>
+            <input value={vhPenalty} onChange={(e) => setVhPenalty(e.target.value)} className="w-16 rounded border border-slate-300 px-2 py-1.5" />
+          </label>
+          <button onClick={() => void calcValhalla()} className="rounded bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700">
+            Calcular rota real
+          </button>
+        </div>
+        {vhError && (
+          <p className="mt-3 rounded bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            {vhError} — em produção: <code>docker compose --profile routing up valhalla</code> e <code>VALHALLA_URL=http://localhost:8002</code>.
+          </p>
+        )}
+        {vhResult && (
+          <div className="mt-4 space-y-2 text-sm">
+            <div className="flex flex-wrap gap-4">
+              <span><b>{(vhResult.distance_m / 1000).toFixed(1)} km</b></span>
+              <span>{Math.floor(vhResult.duration_s / 60)} min {vhResult.duration_s % 60}s</span>
+              <span>
+                Pedágio: {vhResult.has_toll ? (vhResult.toll_cost.status === "ok" ? `R$ ${(vhResult.toll_cost.value! / 100).toFixed(2)} (${vhResult.toll_cost.currency}, fonte: ${vhResult.toll_cost.source})` : <em>presente na via — preço indisponível</em>) : "sem pedágio na rota"}
+              </span>
+              <span>{vhResult.traffic_lights.length} semáforo(s) no traçado (OSM)</span>
+              <span className={vhResult.traffic.realtime ? "text-emerald-700" : "text-amber-700"}>
+                Tráfego: {vhResult.traffic.estimated ? "estimado" : "tempo real"} ({vhResult.traffic.mode})
+              </span>
+            </div>
+            <p className="text-xs text-slate-500">Fontes: {vhResult.data_sources.join(" · ")}</p>
+            <ul className="space-y-1 text-xs text-slate-600">
+              {vhResult.instructions.slice(0, 6).map((i, k) => (
+                <li key={k}>• {i.instruction || i.streetNames.join(", ") || "manobra"} — {(i.lengthKm || 0).toFixed(1)} km</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
 
       <section className="rounded-xl bg-white p-4 shadow">
         <h2 className="mb-3 font-semibold">Veículos</h2>
