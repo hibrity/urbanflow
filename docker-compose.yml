@@ -28,6 +28,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
       URBANFLOW_MQTT_PORT: 1883
       OSRM_URL: ${OSRM_URL:-}
+      VALHALLA_URL: ${VALHALLA_URL:-}
+      VALHALLA_TRAFFIC: ${VALHALLA_TRAFFIC:-none}
     ports:
       - "4400:4400"
       - "1883:1883"
@@ -47,6 +49,23 @@ services:
     command: osrm-routed --algorithm mld /data/map.osrm
     ports:
       - "5000:5000"
+
+  # Valhalla: rotas, matriz tempo-distância, map matching, pedágios e
+  # semáforos (traffic_signal/has_toll extraídos do OSM pelo Mjolnir).
+  # 1) Prepare os tiles (extract menor que o planeta):
+  #    docker run --rm -v ./data/valhalla:/custom_files \
+  #      -e tile_urls="https://download.geofabrik.de/south-america/brazil/sudeste-latest.osm.pbf" \
+  #      -e build_tar=false ghcr.io/valhalla/valhalla /bin/bash /data/valhalla/run_docker.sh build_tiles
+  # 2) Suba com perfil e exporte VALHALLA_URL=http://localhost:8002:
+  #    docker compose --profile routing up valhalla
+  valhalla:
+    image: ghcr.io/valhalla/valhalla:latest
+    profiles: ["routing"]
+    volumes:
+      - ./data/valhalla:/custom_files
+    command: /bin/bash /data/valhalla/run_docker.sh serve
+    ports:
+      - "8002:8002"
 
   web:
     build:

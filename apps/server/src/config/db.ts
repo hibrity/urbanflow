@@ -8,6 +8,7 @@ import {
   RouteEntity,
   RouteStopEntity,
   SensorEntity,
+  TollPriceEntity,
   TrafficEventEntity,
   UserEntity,
   VehicleEntity,
@@ -25,6 +26,7 @@ export const entities = [
   RouteEntity,
   RouteStopEntity,
   PositionEntity,
+  TollPriceEntity,
 ];
 
 /** Postgres em Docker/prod (padrão); SQLite para testes/dev sem Postgres. */

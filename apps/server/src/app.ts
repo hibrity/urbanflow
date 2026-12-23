@@ -7,6 +7,7 @@ import { authRouter } from "./routes/auth";
 import { trafficRouter } from "./routes/traffic";
 import { parkingRouter } from "./routes/parking";
 import { fleetRouter } from "./routes/fleet";
+import { routingRouter } from "./routes/routing";
 import { dashboardRouter } from "./routes/dashboard";
 import { seed } from "./seed";
 import { startMqtt } from "./lib/mqtt";
@@ -26,6 +27,7 @@ export async function createApp() {
   app.use("/api/traffic", trafficRouter(ds));
   app.use("/api/parking", parkingRouter(ds));
   app.use("/api/fleet", fleetRouter(ds));
+  app.use("/api/routing", routingRouter(ds));
   app.use("/api/dashboard", dashboardRouter(ds));
 
   let mqtt: { close: () => Promise<void>; port: number } | null = null;

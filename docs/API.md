@@ -4,6 +4,19 @@ Base: `http://localhost:4400`. Autenticação: `Authorization: Bearer <token>` e
 
 Erros: `{"error": "<código>", "message": "<detalhe>"}` com status 400 (entrada inválida), 401 (sem token), 403, 404, 409 (conflito).
 
+## Routing (Valhalla — `/api/routing`)
+
+Motor de rotas self-hosted. Sem `VALHALLA_URL`, responde `503 {"error":"valhalla_unavailable"}` — nunca simula rota.
+
+| Método e rota | Descrição |
+|---|---|
+| `POST /route` | Rota real: `{origin, destination, waypoints?, costing?, vehicleCategory?, perTrafficLightPenaltyS?}` → `distance_m`, `duration_s` (com penalidade por semáforo), `has_toll`, `toll_cost {value, currency, status: ok\|price_unavailable, source, priceUpdatedAt}`, `traffic_lights[{lat,lng,source:"OpenStreetMap",realtime:false}]`, `geometry{polyline,points}`, `instructions[]`, `data_sources[]`, `traffic{mode,realtime,estimated}` |
+| `POST /matrix` | Matriz tempo-distância real: `{sources[], targets[], costing?}` → `seconds[][]`, `meters[][]` |
+| `POST /map-matching` | Trace GPS → malha: `{shape[{lat,lng}], costing?, vehicleId?}` → distância, duração, `confidence`, geometria, semáforos/pedágio; grava posição final do veículo no FleetOptimize |
+| `GET /tolls` / `POST /tolls` / `DELETE /tolls/:id` | Camada própria de preços: `{plazaId, name, lat, lng, vehicleCategory, priceCents, currency, validFrom, validUntil?, source, license?}` |
+
+O custo de pedágio é estimado **somente** com preço válido (categoria + janela) a até 300 m do trecho com `has_toll`; sem preço, `value: null` e `status: "price_unavailable"`.
+
 ## Auth
 
 ### POST /api/auth/register

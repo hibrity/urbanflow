@@ -108,6 +108,36 @@ O servidor aplica a mesma lógica do `POST /api/parking/ingest` (vaga + recontag
 - `GET /api/parking/stream?token=JWT&locationId=` — **SSE** em tempo real (ocupou/liberou); a UI mostra 🔔 "Vaga liberada!" na hora
 - `GET /api/parking/nearby?lat=&lng=&freeOnly=1` — busca de vaga por proximidade só com locais que têm vaga livre
 
+### Rotas por ruas reais (Valhalla e OSRM)
+
+**Valhalla self-hosted** é o motor principal: rotas reais, matriz tempo-distância, map matching de traces GPS, pedágios (`has_toll`) e semáforos (`traffic_signal`) extraídos do OpenStreetMap pelos tiles do Mjolnir.
+
+```bash
+# 1) tiles (extract menor que o planeta — ex.: Sudeste BR)
+docker run --rm -v ./data/valhalla:/custom_files \
+  -e tile_urls="https://download.geofabrik.de/south-america/brazil/sudeste-latest.osm.pbf" \
+  -e build_tar=false ghcr.io/valhalla/valhalla /bin/bash /data/valhalla/run_docker.sh build_tiles
+# 2) serviço
+docker compose --profile routing up valhalla
+# 3) ligue no backend
+export VALHALLA_URL=http://localhost:8002
+export VALHALLA_TRAFFIC=historical   # none | historical | live (live exige tiles de tráfego)
+```
+
+Endpoints (`/api/routing/*`):
+- `POST /route` — origem/destino/waypoints, `costing` (auto, truck, bicycle…), `perTrafficLightPenaltyS`; resposta inclui `distance_m`, `duration_s`, `has_toll`, `toll_cost {value, currency, status}`, `traffic_lights[{lat,lng,source,realtime:false}]`, `geometry`, `instructions`, `data_sources`
+- `POST /matrix` — matriz tempo-distância (segundos/metros) entre fontes e alvos
+- `POST /map-matching` — ajusta trace GPS à malha (trace_route + trace_attributes), com confiança; opcionalmente grava a posição final no FleetOptimize
+- `GET/POST/DELETE /tolls` — camada própria de preços de pedágio (praça, lat/lng, categoria do veículo, preço, moeda, validade, fonte e licença)
+
+Pedágios: a existência vem do Valhalla (`has_toll`); o **custo monetário só é calculado quando há preço compatível na camada própria** (praça a até 300 m, categoria e validade) — sem preço, `toll_cost.status = "price_unavailable"` e `value: null`. Nada é inventado.
+
+Semáforos: lat/lng e fonte ("OpenStreetMap"), `realtime: false` até existir integração com controladores/V2X/SPaT (a interface já aceita o adaptador futuro). Penalidade de tempo por passagem é configurável (`perTrafficLightPenaltyS`).
+
+Tráfego: `VALHALLA_TRAFFIC=historical` usa freeflow/constrained/predicted dos tiles; `live` exige tiles de tráfego customizados. Sem isso, os tempos são marcados `estimated: true` — nunca como tempo real.
+
+O FleetOptimize usa o Valhalla como engine de otimização quando `VALHALLA_URL` está ativo: matriz real de tempos → nearest neighbor + 2-opt local. Sem Valhalla/OSRM, o fallback haversine é honesto sobre o que é.
+
 ### Rotas por ruas reais (OSRM)
 
 Com `OSRM_URL` configurado, `POST /api/fleet/routes/optimize` usa o serviço `/trip` do **OSRM** (ordem otimizada, distância e duração da malha viária real). Sem OSRM — ou se ele cair — cai automaticamente para o haversine + 2-opt local. O `docker-compose.yml` traz um perfil `routing` pronto (veja comentário para preparar o extract do OpenStreetMap).

@@ -346,3 +346,49 @@ export class PositionEntity {
   @Column({ type: "datetime" })
   recordedAt: Date;
 }
+
+@Entity("toll_prices")
+export class TollPriceEntity {
+  @PrimaryColumn({ type: "text" })
+  id: string = newId("toll");
+
+  @Index()
+  @Column({ type: "text" })
+  organizationId: string;
+
+  @Column({ type: "text" })
+  plazaId: string;
+
+  @Column({ type: "text" })
+  name: string;
+
+  @Column({ type: "text" })
+  lat: string;
+
+  @Column({ type: "text" })
+  lng: string;
+
+  @Column({ type: "text", default: "car" })
+  vehicleCategory: string;
+
+  @Column({ type: "integer" })
+  priceCents: number;
+
+  @Column({ type: "text", default: "BRL" })
+  currency: string;
+
+  @Column({ type: "datetime" })
+  validFrom: Date;
+
+  @Column({ type: "datetime", nullable: true })
+  validUntil: Date | null;
+
+  @Column({ type: "text" })
+  source: string;
+
+  @Column({ type: "text", nullable: true })
+  license: string | null;
+
+  @CreateDateColumn()
+  createdAt: Date;
+}
